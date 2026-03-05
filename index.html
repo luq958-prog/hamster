@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HamsterGram - Mobile</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f3f4f6; /* Desktop background */
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hide scrollbar for clean UI but keep functionality */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Force mobile ratio on desktop */
+        .mobile-container {
+            max-width: 480px;
+            margin: 0 auto;
+            background-color: #ffffff;
+            min-height: 100vh;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+        }
+
+        /* Animations */
+        @keyframes slideDown {
+            from { transform: translateY(-100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter { animation: slideDown 0.3s ease-out forwards; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Icons (Lucide Icons) ---
+        const IconBase = ({ children, size = 24, className = "", ...props }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+                {children}
+            </svg>
+        );
+
+        const Heart = (props) => <IconBase {...props}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></IconBase>;
+        const MessageCircle = (props) => <IconBase {...props}><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></IconBase>;
+        const Home = (props) => <IconBase {...props}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></IconBase>;
+        const User = (props) => <IconBase {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></IconBase>;
+        const Bell = (props) => <IconBase {...props}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></IconBase>;
+        const Plus = (props) => <IconBase {...props}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></IconBase>;
+        const X = (props) => <IconBase {...props}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></IconBase>;
+        const Image = (props) => <IconBase {...props}><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></IconBase>;
+        const Send = (props) => <IconBase {...props}><line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></IconBase>;
+        const ChevronLeft = (props) => <IconBase {...props}><polyline points="15 18 9 12 15 6"/></IconBase>;
+
+        // --- Mock Data Generator ---
+        const getAvatar = (seed, emoji) => {
+            const colors = ['ffdfbf', 'b6e3f4', 'c0aede', 'ffc1c1', 'e2f0cb', 'ffd700'];
+            const color = colors[seed.charCodeAt(0) % colors.length];
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#${color}" /><text x="50" y="55" font-size="65" text-anchor="middle" dominant-baseline="middle">${emoji}</text></svg>`;
+            return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+        };
+
+        const CURRENT_USER = {
+            id: 'me',
+            name: 'Gummy Boss',
+            handle: '@gummy_boss',
+            avatar: getAvatar('A', '🐹'),
+            bio: 'Pro Wheel Runner | Sunflower Seed Sommelier | Sleeps 18h a day 💤',
+            followers: 128,
+            following: 45
+        };
+
+        const BOT_USERS = [
+            { id: 'b1', name: 'Peanut Crumb', handle: '@peanut_boy', avatar: getAvatar('B', '🐭') },
+            { id: 'b2', name: 'Snowball', handle: '@snow_white', avatar: getAvatar('C', '🐹') },
+            { id: 'b3', name: 'Seed Thief', handle: '@seed_thief', avatar: getAvatar('D', '🐹') },
+            { id: 'b4', name: 'Escape Artist', handle: '@prison_break', avatar: getAvatar('E', '🐿️') },
+            { id: 'b5', name: 'Sleepy Prof', handle: '@sleepy_prof', avatar: getAvatar('F', '🐭') },
+        ];
+
+        const BOT_REPLIES = [
+            "Squeak! So cute! 💖",
+            "I want this too! Share some seeds please 🌻",
+            "Can I borrow your wheel for 2 mins?",
+            "Human hand incoming? Run! 🏃‍♂️",
+            "Top tier hamster aesthetics!",
+            "Have a happy day~ 🐹",
+            "Midnight wheel running? Looking for group!",
+            "I got my eyes on that big apple in your bowl 🍎"
+        ];
+
+        const INITIAL_POSTS = [
+            {
+                id: 1,
+                user: BOT_USERS[0],
+                content: "Human cleaned the cage today. I immediately pushed all the bedding back to the bottom left corner. It's about dignity. 😤 #Rebel",
+                likes: 45,
+                comments: 3,
+                commentsList: [],
+                time: '2h ago',
+                liked: false
+            },
+            {
+                id: 2,
+                user: BOT_USERS[1],
+                content: "Anyone else think the wheel sounds weird tonight? 🤔 Needs some peanut oil for lubrication.",
+                likes: 128,
+                comments: 12,
+                commentsList: [],
+                time: '4h ago',
+                liked: true
+            },
+            {
+                id: 3,
+                user: BOT_USERS[2],
+                content: "Successfully stuffed 4 carrot cubes in my left cheek! Broke my personal record! 🥕🥕🥕🥕 Face feels huge.",
+                likes: 89,
+                comments: 5,
+                commentsList: [],
+                time: '6h ago',
+                liked: false
+            }
+        ];
+
+        // --- Components ---
+
+        // Notification Toast
+        const Toast = ({ message, subtext, avatar, onClose }) => {
+            useEffect(() => {
+                const timer = setTimeout(onClose, 4000);
+                return () => clearTimeout(timer);
+            }, [onClose]);
+
+            return (
+                <div className="fixed top-4 left-4 right-4 z-[100] toast-enter flex justify-center pointer-events-none">
+                    <div className="bg-white/95 backdrop-blur-md shadow-lg rounded-2xl p-3 flex items-center gap-3 border border-gray-100 max-w-sm w-full pointer-events-auto">
+                        {avatar ? (
+                            <img src={avatar} className="w-10 h-10 rounded-full bg-gray-100" />
+                        ) : (
+                            <div className="w-10 h-10 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center">
+                                <Bell size={20} />
+                            </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                            <p className="font-bold text-gray-900 text-sm truncate">{message}</p>
+                            {subtext && <p className="text-gray-500 text-xs truncate">{subtext}</p>}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Fullscreen Compose Modal
+        const ComposeModal = ({ isOpen, onClose, onPost, user }) => {
+            const [text, setText] = useState('');
+            const textareaRef = useRef(null);
+
+            useEffect(() => {
+                if (isOpen && textareaRef.current) {
+                    setTimeout(() => textareaRef.current.focus(), 100);
+                }
+            }, [isOpen]);
+
+            if (!isOpen) return null;
+
+            const handlePost = () => {
+                if (!text.trim()) return;
+                onPost(text);
+                setText('');
+                onClose();
+            };
+
+            return (
+                <div className="fixed inset-0 bg-white z-[60] flex flex-col animate-[slideDown_0.2s_ease-out]">
+                    <div className="flex items-center justify-between p-4 border-b border-gray-100">
+                        <button onClick={onClose} className="p-2 -ml-2 text-gray-600 hover:bg-gray-100 rounded-full">
+                            <X size={24} />
+                        </button>
+                        <button 
+                            onClick={handlePost}
+                            disabled={!text.trim()}
+                            className="bg-orange-500 text-white px-5 py-1.5 rounded-full font-bold disabled:opacity-50 transition-opacity"
+                        >
+                            Post
+                        </button>
+                    </div>
+                    <div className="flex-1 p-4 flex gap-3">
+                        <img src={user.avatar} className="w-10 h-10 rounded-full" />
+                        <textarea 
+                            ref={textareaRef}
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            placeholder="What's squeaking today?..."
+                            className="flex-1 bg-transparent resize-none outline-none text-lg placeholder-gray-400 mt-1"
+                            autoFocus
+                        />
+                    </div>
+                    <div className="p-4 border-t border-gray-100 flex gap-4 text-orange-500 pb-8">
+                        <button className="p-2 hover:bg-orange-50 rounded-full"><Image size={24} /></button>
+                    </div>
+                </div>
+            );
+        };
+
+        // Post Card
+        const PostCard = ({ post, onLike, onReply, showComments, expandedPostId, setExpandedPostId, currentUser }) => {
+            const [replyText, setReplyText] = useState('');
+            const isExpanded = expandedPostId === post.id;
+
+            const submitReply = (e) => {
+                e.preventDefault();
+                if (!replyText.trim()) return;
+                onReply(post.id, replyText);
+                setReplyText('');
+            };
+
+            return (
+                <div className="border-b border-gray-100 bg-white p-4" onClick={() => setExpandedPostId(isExpanded ? null : post.id)}>
+                    <div className="flex gap-3">
+                        <img src={post.user.avatar} className="w-12 h-12 rounded-full border border-gray-100 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                            <div className="flex items-baseline gap-2">
+                                <span className="font-bold text-gray-900 truncate">{post.user.name}</span>
+                                <span className="text-gray-500 text-sm truncate">{post.user.handle}</span>
+                                <span className="text-gray-400 text-xs ml-auto shrink-0">{post.time}</span>
+                            </div>
+                            <p className="text-gray-800 mt-1 leading-snug whitespace-pre-wrap">{post.content}</p>
+                            
+                            <div className="flex items-center justify-start gap-10 mt-3 text-gray-500">
+                                <button 
+                                    onClick={(e) => { e.stopPropagation(); setExpandedPostId(isExpanded ? null : post.id); }}
+                                    className={`flex items-center gap-1.5 transition-colors ${isExpanded ? 'text-blue-500' : ''}`}
+                                >
+                                    <MessageCircle size={18} className={isExpanded ? 'fill-blue-100' : ''} />
+                                    <span className="text-sm">{post.comments}</span>
+                                </button>
+                                
+                                <button 
+                                    onClick={(e) => { e.stopPropagation(); onLike(post.id); }}
+                                    className={`flex items-center gap-1.5 transition-colors ${post.liked ? 'text-pink-500' : ''}`}
+                                >
+                                    <Heart size={18} className={post.liked ? 'fill-current' : ''} />
+                                    <span className="text-sm">{post.likes}</span>
+                                </button>
+                            </div>
+
+                            {/* Comments Section */}
+                            {isExpanded && (
+                                <div className="mt-4 pt-4 border-t border-gray-50" onClick={e => e.stopPropagation()}>
+                                    <div className="space-y-3 mb-4 max-h-48 overflow-y-auto no-scrollbar">
+                                        {post.commentsList.map((comment, idx) => (
+                                            <div key={idx} className="flex gap-2">
+                                                <img src={comment.user.avatar} className="w-8 h-8 rounded-full shrink-0" />
+                                                <div className="bg-gray-50 rounded-2xl rounded-tl-none px-3 py-2 flex-1">
+                                                    <span className="font-bold text-xs text-gray-900 mr-2">{comment.user.name}</span>
+                                                    <p className="text-sm text-gray-800 mt-0.5">{comment.text}</p>
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {post.commentsList.length === 0 && (
+                                            <p className="text-center text-gray-400 text-sm py-2">No replies yet, be the first!</p>
+                                        )}
+                                    </div>
+                                    <form onSubmit={submitReply} className="flex gap-2 items-center">
+                                        <img src={currentUser.avatar} className="w-8 h-8 rounded-full shrink-0" />
+                                        <div className="flex-1 relative">
+                                            <input 
+                                                type="text"
+                                                value={replyText}
+                                                onChange={(e) => setReplyText(e.target.value)}
+                                                placeholder="Reply..."
+                                                className="w-full bg-gray-100 rounded-full px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+                                            />
+                                            <button 
+                                                type="submit"
+                                                disabled={!replyText.trim()}
+                                                className="absolute right-1 top-1 p-1 bg-orange-500 text-white rounded-full disabled:opacity-0 transition-opacity"
+                                            >
+                                                <Send size={16} className="translate-x-[-1px] translate-y-[1px]"/>
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Main App ---
+        function App() {
+            const [activeTab, setActiveTab] = useState('home');
+            const [posts, setPosts] = useState(INITIAL_POSTS);
+            const [isComposeOpen, setIsComposeOpen] = useState(false);
+            const [expandedPostId, setExpandedPostId] = useState(null);
+            const [toastQueue, setToastQueue] = useState([]);
+
+            const showToast = (message, subtext = '', avatar = null) => {
+                const id = Date.now();
+                setToastQueue(q => [...q, { id, message, subtext, avatar }]);
+                setTimeout(() => {
+                    setToastQueue(q => q.filter(t => t.id !== id));
+                }, 4000);
+            };
+
+            const handleLike = (postId) => {
+                setPosts(current => current.map(p => {
+                    if (p.id === postId) {
+                        return { ...p, liked: !p.liked, likes: p.liked ? p.likes - 1 : p.likes + 1 };
+                    }
+                    return p;
+                }));
+            };
+
+            const handleReply = (postId, text, author = CURRENT_USER) => {
+                setPosts(current => current.map(p => {
+                    if (p.id === postId) {
+                        return {
+                            ...p,
+                            comments: p.comments + 1,
+                            commentsList: [...p.commentsList, { user: author, text }]
+                        };
+                    }
+                    return p;
+                }));
+            };
+
+            // Core Logic: Posting & Auto-reply Bot
+            const handleNewPost = (text) => {
+                const newPostId = Date.now();
+                const newPost = {
+                    id: newPostId,
+                    user: CURRENT_USER,
+                    content: text,
+                    likes: 0,
+                    comments: 0,
+                    commentsList: [],
+                    time: 'Just now',
+                    liked: false
+                };
+                
+                setPosts(current => [newPost, ...current]);
+                showToast("Posted successfully!", "Your squeak has been sent.");
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+
+                // --- Simulate Bot Interaction ---
+                
+                // 1. Like after 2 seconds
+                setTimeout(() => {
+                    handleLike(newPostId);
+                    const randomBot = BOT_USERS[Math.floor(Math.random() * BOT_USERS.length)];
+                    showToast("New Like", `${randomBot.name} liked your squeak`, randomBot.avatar);
+                }, 2000);
+
+                // 2. First reply after 4.5 seconds
+                setTimeout(() => {
+                    const randomBot = BOT_USERS[Math.floor(Math.random() * BOT_USERS.length)];
+                    const randomReply = BOT_REPLIES[Math.floor(Math.random() * BOT_REPLIES.length)];
+                    handleReply(newPostId, randomReply, randomBot);
+                    showToast("New Reply", `${randomBot.name}: ${randomReply}`, randomBot.avatar);
+                }, 4500);
+
+                // 3. Potential second reply and like after 8.5 seconds
+                setTimeout(() => {
+                    if(Math.random() > 0.3) {
+                        const randomBot2 = BOT_USERS[Math.floor(Math.random() * BOT_USERS.length)];
+                        const randomReply2 = BOT_REPLIES[Math.floor(Math.random() * BOT_REPLIES.length)];
+                        handleReply(newPostId, randomReply2, randomBot2);
+                        handleLike(newPostId); // Increase likes
+                        showToast("New Reply", `${randomBot2.name}: ${randomReply2}`, randomBot2.avatar);
+                    }
+                }, 8500);
+            };
+
+            return (
+                <div className="mobile-container flex flex-col">
+                    {/* Toast Notifications Container */}
+                    {toastQueue.map((toast, index) => (
+                        <div key={toast.id} style={{ transform: `translateY(${index * 70}px)`, transition: 'transform 0.3s' }} className="fixed top-0 left-0 right-0 z-[100] max-w-md mx-auto">
+                            <Toast {...toast} onClose={() => setToastQueue(q => q.filter(t => t.id !== toast.id))} />
+                        </div>
+                    ))}
+
+                    {/* Header Nav */}
+                    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-gray-100 px-4 py-3 flex justify-between items-center">
+                        <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden">
+                            <img src={CURRENT_USER.avatar} alt="Me" className="w-full h-full" />
+                        </div>
+                        <h1 className="text-xl font-bold text-gray-900">HamsterGram</h1>
+                        <div className="w-8 flex justify-end">
+                            {/* Spacer to keep title centered */}
+                        </div>
+                    </header>
+
+                    {/* Main Content Area */}
+                    <main className="flex-1 pb-20">
+                        {activeTab === 'home' && (
+                            <div className="animate-[slideDown_0.2s_ease-out]">
+                                {posts.map(post => (
+                                    <PostCard 
+                                        key={post.id} 
+                                        post={post} 
+                                        onLike={handleLike} 
+                                        onReply={handleReply}
+                                        expandedPostId={expandedPostId}
+                                        setExpandedPostId={setExpandedPostId}
+                                        currentUser={CURRENT_USER}
+                                    />
+                                ))}
+                                <div className="py-6 text-center text-gray-400 text-sm">
+                                    No more updates 🐹
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'profile' && (
+                            <div className="bg-white">
+                                <div className="h-32 bg-gradient-to-r from-orange-300 to-yellow-300"></div>
+                                <div className="px-4 pb-4 relative">
+                                    <img src={CURRENT_USER.avatar} className="w-20 h-20 rounded-full border-4 border-white absolute -top-10 bg-gray-100" />
+                                    <div className="flex justify-end pt-3">
+                                        <button className="border border-gray-300 rounded-full px-4 py-1.5 font-bold text-sm">Edit Profile</button>
+                                    </div>
+                                    <div className="mt-2">
+                                        <h2 className="text-xl font-bold">{CURRENT_USER.name}</h2>
+                                        <p className="text-gray-500 text-sm">{CURRENT_USER.handle}</p>
+                                    </div>
+                                    <p className="mt-3 text-gray-800 text-sm">{CURRENT_USER.bio}</p>
+                                    <div className="flex gap-4 mt-3 text-sm">
+                                        <span><strong className="font-bold">{CURRENT_USER.following}</strong> <span className="text-gray-500">Following</span></span>
+                                        <span><strong className="font-bold">{CURRENT_USER.followers}</strong> <span className="text-gray-500">Followers</span></span>
+                                    </div>
+                                </div>
+                                <div className="border-t border-gray-100">
+                                    {posts.filter(p => p.user.id === CURRENT_USER.id).map(post => (
+                                        <PostCard 
+                                            key={post.id} post={post} onLike={handleLike} onReply={handleReply}
+                                            expandedPostId={expandedPostId} setExpandedPostId={setExpandedPostId} currentUser={CURRENT_USER}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {(activeTab === 'search' || activeTab === 'notifications') && (
+                            <div className="flex flex-col items-center justify-center h-64 text-gray-400">
+                                <div className="text-4xl mb-2">🚧</div>
+                                <p>Under construction...</p>
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Floating Action Button (FAB) */}
+                    {activeTab === 'home' && (
+                        <button 
+                            onClick={() => setIsComposeOpen(true)}
+                            className="fixed bottom-20 right-4 w-14 h-14 bg-orange-500 text-white rounded-full shadow-lg shadow-orange-500/30 flex items-center justify-center z-40 active:scale-95 transition-transform"
+                        >
+                            <Plus size={28} />
+                        </button>
+                    )}
+
+                    {/* Compose Modal */}
+                    <ComposeModal 
+                        isOpen={isComposeOpen} 
+                        onClose={() => setIsComposeOpen(false)} 
+                        onPost={handleNewPost}
+                        user={CURRENT_USER}
+                    />
+
+                    {/* Bottom Navigation */}
+                    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-100 pb-safe max-w-md mx-auto">
+                        <div className="flex justify-around items-center h-14">
+                            <button onClick={() => setActiveTab('home')} className={`p-2 flex-1 flex justify-center ${activeTab === 'home' ? 'text-gray-900' : 'text-gray-400'}`}>
+                                <Home size={28} className={activeTab === 'home' ? 'fill-current' : ''} />
+                            </button>
+                            <button onClick={() => setActiveTab('search')} className={`p-2 flex-1 flex justify-center ${activeTab === 'search' ? 'text-gray-900' : 'text-gray-400'}`}>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={activeTab === 'search' ? "3" : "2"} strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            </button>
+                            <button onClick={() => setActiveTab('notifications')} className={`p-2 flex-1 flex justify-center relative ${activeTab === 'notifications' ? 'text-gray-900' : 'text-gray-400'}`}>
+                                <Bell size={28} className={activeTab === 'notifications' ? 'fill-current' : ''} />
+                                {/* Red Dot */}
+                                <span className="absolute top-2 right-[30%] w-2 h-2 bg-red-500 rounded-full border border-white"></span>
+                            </button>
+                            <button onClick={() => setActiveTab('profile')} className={`p-2 flex-1 flex justify-center ${activeTab === 'profile' ? 'text-gray-900' : 'text-gray-400'}`}>
+                                <User size={28} className={activeTab === 'profile' ? 'fill-current' : ''} />
+                            </button>
+                        </div>
+                        {/* Safe area for iPhone */}
+                        <div className="h-4 bg-white"></div>
+                    </nav>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
